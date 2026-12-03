@@ -9,7 +9,7 @@ pour pouvoir être branchés plus tard sur Entra ID, Blob Storage et Web PubSub.
 
 ## Prérequis
 
-- Node.js ≥ 20
+- Node.js 22 (même version partout : postes, CI, App Service, Function App)
 - PostgreSQL 16, installé nativement en local (aucun Docker requis) ; Azure
   Database for PostgreSQL 16.15 en production. Il faut un compte propriétaire :
   superuser `postgres` en local, compte admin du serveur sur Azure.
@@ -105,11 +105,11 @@ et l'IP du poste autorisée dans le pare-feu du serveur.
   `public` et `auth`. Commande réservée à une base locale : elle est refusée si
   `NODE_ENV=production` ou `DATABASE_SSL=true`.
 
-## Production (App Service Node)
+## Production (App Service Linux, Node 22)
 
 ```sh
-npm install
-npm run build             # génère dist/
+npm ci
+npm run build             # génère dist/ (variables VITE_* lues à ce moment)
 npm start                 # mode production : API + front buildé sur $PORT
 ```
 
@@ -117,9 +117,23 @@ npm start                 # mode production : API + front buildé sur $PORT
 vers `index.html` pour les routes de l'app, et refuse de démarrer si
 `DEV_AUTH_ENABLED=true`. En local, utilisez `npm run dev`.
 
-En production, les variables sont définies dans les « App settings ».
-`DATABASE_URL` y utilise le rôle applicatif `API_DB_USER`, avec
-`DATABASE_SSL=true`.
+Les dépendances du front (Vue, MSAL, transformers.js…) sont en
+`devDependencies` : elles ne servent qu'au build et sont déjà embarquées dans
+`dist/`. Le paquet déployé ne contient donc que l'API, `dist/` et les
+dépendances d'exécution (`npm ci --omit=dev`). Le déploiement automatique est
+décrit dans « Déploiement continu (GitHub Actions) ».
+
+**Configuration de l'App Service** (Linux, pile `NODE|22-lts`) :
+
+| Réglage | Valeur |
+|---|---|
+| Commande de démarrage | `npm start` |
+| Web sockets | activé (temps réel `/api/realtime`) |
+| `NODE_ENV` | non requis (`npm start` le force) |
+| `DATABASE_URL` / `DATABASE_SSL` | rôle applicatif `API_DB_USER` / `true` |
+| `AUTH_*`, `DEV_AUTH_ENABLED=false` | voir « Authentification Microsoft Entra ID » |
+| `MEDIA_DIR` | `/home/data/media` (stockage persistant, hors du dossier de l'app) |
+| `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` (le paquet contient déjà `node_modules`) |
 
 ### Rôles PostgreSQL
 
@@ -230,8 +244,9 @@ PubSub (voir `PORTAGE_AZURE.md`).
 ## Tâche planifiée (Azure Functions)
 
 Le dossier `functions/` est un projet Azure Functions indépendant, déployé sur
-sa propre Function App (plan Flex Consumption, Linux, modèle de programmation
-Node.js v4). Il contient une seule fonction, `expireSubscriptions`.
+sa propre Function App (plan Flex Consumption, Linux, **Node 22**, modèle de
+programmation Node.js v4). Node 20 n'est pas proposé sur Flex Consumption, qui
+prend en charge Node 22 et 24. Il contient une seule fonction, `expireSubscriptions`.
 
 | Élément | Valeur |
 |---|---|
@@ -255,7 +270,7 @@ en Suisse, avant comme après le changement d'heure.
 
 ### Lancer et tester la fonction en local (sans Docker)
 
-Prérequis : Node.js et **Azure Functions Core Tools v4**, installés avec
+Prérequis : Node.js 22 et **Azure Functions Core Tools v4**, installés avec
 `npm install -g azure-functions-core-tools@4`. Avec npm ≥ 12, le script
 post-install qui télécharge le binaire peut être bloqué ; il faut alors
 l'autoriser avec `npm install-scripts approve azure-functions-core-tools`. Le
@@ -291,6 +306,87 @@ propose aussi « Test/Run » sur la fonction.
 
 Tests : `npm test` dans `functions/`. Le test d'intégration ne s'exécute que si
 `JOBS_DATABASE_URL` est défini.
+
+## Déploiement continu (GitHub Actions)
+
+Deux workflows, déclenchés par un **push sur `master`** et par un **tag `v*`** :
+
+| Workflow | Job `build` (aucun accès Azure) | Job `deploy` (environnement `production`) |
+|---|---|---|
+| `.github/workflows/deploy-app.yml` | `npm ci`, `npm run build` avec les variables `VITE_*`, paquet `api/` + `dist/` + `npm ci --omit=dev` | `azure/login` (OIDC), puis `azure/webapps-deploy` sur l'App Service |
+| `.github/workflows/deploy-functions.yml` | `npm ci`, `npm test`, `npm prune --omit=dev`, paquet zip | `azure/login` (OIDC), puis `Azure/functions-action` sur la Function App Flex |
+
+Les deux déploiements s'authentifient en **OIDC** avec une seule identité
+managée assignée par l'utilisateur. GitHub ne stocke aucun mot de passe : il
+échange un jeton signé contre un accès Azure, grâce à un « federated
+credential » limité à l'environnement GitHub `production`.
+
+La base n'est pas migrée par la CI : lancez `npm run db:migrate` depuis un
+poste, en suivant « Lancement en local » avec `DATABASE_SSL=true`.
+
+### Étapes manuelles côté Azure (une seule fois)
+
+1. **Créer les ressources** (aucun script dans le dépôt) : resource group,
+   serveur PostgreSQL 16, App Service Linux Node 22 (voir « Production »),
+   Function App Flex Consumption Node 22 (voir « Tâche planifiée »).
+2. **Créer une identité managée assignée par l'utilisateur**
+   (« Managed Identities », dans le resource group). Notez son
+   **Client ID**.
+3. **Lui donner un rôle** : *Contributor* sur le resource group. Un rôle plus
+   restreint devrait suffire pour un simple déploiement de code : *Website
+   Contributor*, attribué directement sur l'App Service et sur la Function
+   App. Ce n'est pas vérifié sur Flex Consumption : en cas d'erreur 403 au
+   déploiement, revenez à *Contributor*.
+4. **Ajouter un federated credential** à l'identité (« Federated credentials »
+   → scénario *GitHub Actions deploying Azure resources*) :
+   - Organization : `346-albole`, Repository : `ONB-Social`
+   - Entity : **Environment**, valeur : `production`
+   - Le portail en déduit :
+     - subject `repo:346-albole/ONB-Social:environment:production`
+     - issuer `https://token.actions.githubusercontent.com`
+     - audience `api://AzureADTokenExchange`
+
+### Étapes manuelles côté GitHub (une seule fois)
+
+1. *Settings → Environments* : créer l'environnement **`production`**. Vous
+   pouvez y exiger une approbation avant chaque déploiement.
+2. **Secrets**, dans l'environnement `production` ou au niveau du dépôt :
+   - `AZURE_CLIENT_ID` : Client ID de l'identité managée
+   - `AZURE_TENANT_ID` : ID du tenant
+   - `AZURE_SUBSCRIPTION_ID` : ID de l'abonnement
+3. **Variables**, au niveau du **dépôt** (*Settings → Secrets and variables →
+   Actions → Variables*). Le job `build` n'utilise pas l'environnement : des
+   variables définies seulement dans `production` ne lui seraient pas visibles.
+
+   | Variable | Valeur |
+   |---|---|
+   | `AZURE_RESOURCE_GROUP` | nom du resource group |
+   | `AZURE_WEBAPP_NAME` | nom de l'App Service |
+   | `AZURE_FUNCTIONAPP_NAME` | nom de la Function App |
+   | `VITE_AUTH_PROVIDER` | `msal` (défaut si absent) |
+   | `VITE_MSAL_TENANT_ID` / `VITE_MSAL_CLIENT_ID` | tenant / client ID de l'app registration |
+   | `VITE_MSAL_API_SCOPE` | optionnel ; défaut `api://<client-id>/access_as_user` |
+
+Le build échoue avec un message explicite si `VITE_MSAL_TENANT_ID` ou
+`VITE_MSAL_CLIENT_ID` manque alors que `VITE_AUTH_PROVIDER=msal`.
+
+### Plan B : publish profile
+
+Si l'OIDC n'est pas possible, par exemple faute de droits pour créer
+l'identité :
+
+1. Activez l'authentification basique SCM sur chaque app (*Configuration →
+   Paramètres généraux → SCM Basic Auth Publishing*). Sur l'App Service Linux,
+   ajoutez aussi `WEBSITE_WEBDEPLOY_USE_SCM=true`.
+2. Téléchargez le profil de publication de chaque app et enregistrez-le dans
+   les secrets `AZURE_WEBAPP_PUBLISH_PROFILE` et
+   `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`.
+3. Dans les jobs `deploy` :
+   - supprimez l'étape `azure/login` et la permission `id-token` ;
+   - passez `publish-profile: ${{ secrets.… }}` aux actions de déploiement ;
+   - pour la Function Flex, ajoutez `sku: flexconsumption`.
+
+Microsoft déconseille ce mode sur Flex Consumption.
 
 ## Créer un compte admin
 
@@ -348,5 +444,6 @@ src/                 front Vue
   lib/realtime/      client temps réel (interface + WebSocket)
   lib/storage.js     upload de fichiers
 functions/           Azure Functions : timer quotidien d'expiration des abonnements
+.github/workflows/    déploiement continu (App Service + Function App)
 docs/                audit et notes de portage
 ```

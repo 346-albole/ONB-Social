@@ -1,0 +1,90 @@
+# Build du front + paquet API, puis déploiement sur Azure App Service (Linux, Node 22).
+# Authentification Azure : OIDC (identité managée assignée par l'utilisateur), voir README.
+name: Deploy app (App Service)
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-app
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Les variables VITE_* sont injectées dans le bundle au build (variables GitHub, pas des secrets).
+      - name: Build front
+        run: npm run build
+        env:
+          VITE_AUTH_PROVIDER: ${{ vars.VITE_AUTH_PROVIDER || 'msal' }}
+          VITE_MSAL_TENANT_ID: ${{ vars.VITE_MSAL_TENANT_ID }}
+          VITE_MSAL_CLIENT_ID: ${{ vars.VITE_MSAL_CLIENT_ID }}
+          VITE_MSAL_API_SCOPE: ${{ vars.VITE_MSAL_API_SCOPE }}
+
+      - name: Check MSAL configuration
+        if: ${{ (vars.VITE_AUTH_PROVIDER || 'msal') == 'msal' }}
+        run: |
+          if [ -z "${{ vars.VITE_MSAL_TENANT_ID }}" ] || [ -z "${{ vars.VITE_MSAL_CLIENT_ID }}" ]; then
+            echo "::error::Variables GitHub VITE_MSAL_TENANT_ID et VITE_MSAL_CLIENT_ID requises."
+            exit 1
+          fi
+
+      # Paquet de production : API + front buildé + dépendances d'exécution uniquement.
+      - name: Prepare release package
+        run: |
+          mkdir -p release
+          cp -r api dist package.json package-lock.json release/
+          rm -rf release/api/.dev-auth
+          cd release
+          npm ci --omit=dev --ignore-scripts
+          zip -qr ../release.zip .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-release
+          path: release.zip
+          retention-days: 7
+
+  deploy:
+    name: Deploy to App Service
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write   # jeton OIDC pour azure/login
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-release
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          resource-group-name: ${{ vars.AZURE_RESOURCE_GROUP }}
+          package: release.zip

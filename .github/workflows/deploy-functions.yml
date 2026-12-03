@@ -1,0 +1,81 @@
+# Tests + paquet du projet functions/, puis déploiement sur la Function App
+# (plan Flex Consumption, Linux, Node 22). Authentification Azure : OIDC, voir README.
+name: Deploy functions (Flex Consumption)
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: functions
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Tests unitaires (le test d'intégration est ignoré sans JOBS_DATABASE_URL).
+      - name: Test
+        run: npm test
+
+      # Paquet : code + node_modules de production (pas de build distant).
+      - name: Prepare package
+        run: |
+          npm prune --omit=dev
+          zip -qr ../functions-release.zip . -x 'test/*' 'local.settings.json*' '.azurite/*' '*.md'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: functions-release
+          path: functions-release.zip
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Function App
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write   # jeton OIDC pour azure/login
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: functions-release
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Flex Consumption : déploiement par paquet ; pas de slot, pas de build distant.
+      - name: Deploy
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+          package: functions-release.zip
