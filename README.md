@@ -311,82 +311,69 @@ Tests : `npm test` dans `functions/`. Le test d'intégration ne s'exécute que s
 
 Deux workflows, déclenchés par un **push sur `master`** et par un **tag `v*`** :
 
-| Workflow | Job `build` (aucun accès Azure) | Job `deploy` (environnement `production`) |
+| Workflow | Job `build` | Job `deploy` |
 |---|---|---|
-| `.github/workflows/deploy-app.yml` | `npm ci`, `npm run build` avec les variables `VITE_*`, paquet `api/` + `dist/` + `npm ci --omit=dev` | `azure/login` (OIDC), puis `azure/webapps-deploy` sur l'App Service |
-| `.github/workflows/deploy-functions.yml` | `npm ci`, `npm test`, `npm prune --omit=dev`, paquet zip | `azure/login` (OIDC), puis `Azure/functions-action` sur la Function App Flex |
+| `.github/workflows/deploy-app.yml` | `npm ci`, `npm run build` avec les variables `VITE_*`, paquet `api/` + `dist/` + `npm ci --omit=dev` | `azure/webapps-deploy` sur l'App Service, avec le publish profile |
+| `.github/workflows/deploy-functions.yml` | `npm ci`, `npm test`, `npm prune --omit=dev`, paquet zip | `Azure/functions-action` sur la Function App Flex (`sku: flexconsumption`), avec le publish profile |
 
-Les deux déploiements s'authentifient en **OIDC** avec une seule identité
-managée assignée par l'utilisateur. GitHub ne stocke aucun mot de passe : il
-échange un jeton signé contre un accès Azure, grâce à un « federated
-credential » limité à l'environnement GitHub `production`.
+Les déploiements s'authentifient avec le **publish profile** de chaque app. On
+n'a pas de droits IAM sur la souscription de l'école, ce qui rend l'OIDC
+impossible. Le publish profile repose sur les identifiants de publication
+basiques (SCM) de l'app : à garder secret, et à régénérer en cas de fuite
+(« Réinitialiser le profil de publication » dans le portail).
 
 La base n'est pas migrée par la CI : lancez `npm run db:migrate` depuis un
 poste, en suivant « Lancement en local » avec `DATABASE_SSL=true`.
 
 ### Étapes manuelles côté Azure (une seule fois)
 
-1. **Créer les ressources** (aucun script dans le dépôt) : resource group,
-   serveur PostgreSQL 16, App Service Linux Node 22 (voir « Production »),
-   Function App Flex Consumption Node 22 (voir « Tâche planifiée »).
-2. **Créer une identité managée assignée par l'utilisateur**
-   (« Managed Identities », dans le resource group). Notez son
-   **Client ID**.
-3. **Lui donner un rôle** : *Contributor* sur le resource group. Un rôle plus
-   restreint devrait suffire pour un simple déploiement de code : *Website
-   Contributor*, attribué directement sur l'App Service et sur la Function
-   App. Ce n'est pas vérifié sur Flex Consumption : en cas d'erreur 403 au
-   déploiement, revenez à *Contributor*.
-4. **Ajouter un federated credential** à l'identité (« Federated credentials »
-   → scénario *GitHub Actions deploying Azure resources*) :
-   - Organization : `346-albole`, Repository : `ONB-Social`
-   - Entity : **Environment**, valeur : `production`
-   - Le portail en déduit :
-     - subject `repo:346-albole/ONB-Social:environment:production`
-     - issuer `https://token.actions.githubusercontent.com`
-     - audience `api://AzureADTokenExchange`
+1. **Créer les ressources** (aucun script dans le dépôt) : serveur PostgreSQL
+   16, App Service Linux Node 22 (voir « Production »), Function App Flex
+   Consumption Node 22 (voir « Tâche planifiée »).
+2. **Activer les identifiants de publication basiques** sur **les deux apps** :
+   *Configuration → Paramètres généraux → « SCM Basic Auth Publishing
+   Credentials » → Activé*, puis enregistrer.
+3. **Sur la Web App uniquement**, ajouter l'app setting
+   `WEBSITE_WEBDEPLOY_USE_SCM=true` **avant** de télécharger son profil. Sans
+   lui, le profil d'une Web App Linux ne fonctionne pas avec
+   `azure/webapps-deploy`.
+4. **Télécharger le profil de publication** de chaque app (*Vue d'ensemble →
+   « Télécharger le profil de publication »*). C'est un fichier
+   `.PublishSettings` (XML).
 
 ### Étapes manuelles côté GitHub (une seule fois)
 
-1. *Settings → Environments* : créer l'environnement **`production`**. Vous
-   pouvez y exiger une approbation avant chaque déploiement.
-2. **Secrets**, dans l'environnement `production` ou au niveau du dépôt :
-   - `AZURE_CLIENT_ID` : Client ID de l'identité managée
-   - `AZURE_TENANT_ID` : ID du tenant
-   - `AZURE_SUBSCRIPTION_ID` : ID de l'abonnement
-3. **Variables**, au niveau du **dépôt** (*Settings → Secrets and variables →
-   Actions → Variables*). Le job `build` n'utilise pas l'environnement : des
-   variables définies seulement dans `production` ne lui seraient pas visibles.
+*Settings → Secrets and variables → Actions* :
 
-   | Variable | Valeur |
-   |---|---|
-   | `AZURE_RESOURCE_GROUP` | nom du resource group |
-   | `AZURE_WEBAPP_NAME` | nom de l'App Service |
-   | `AZURE_FUNCTIONAPP_NAME` | nom de la Function App |
-   | `VITE_AUTH_PROVIDER` | `msal` (défaut si absent) |
-   | `VITE_MSAL_TENANT_ID` / `VITE_MSAL_CLIENT_ID` | tenant / client ID de l'app registration |
-   | `VITE_MSAL_API_SCOPE` | optionnel ; défaut `api://<client-id>/access_as_user` |
+| Type | Nom | Valeur |
+|---|---|---|
+| Secret | `AZURE_WEBAPP_PUBLISH_PROFILE` | contenu complet du `.PublishSettings` de la Web App |
+| Secret | `AZURE_FUNCTIONAPP_PUBLISH_PROFILE` | contenu complet du `.PublishSettings` de la Function App |
+| Variable | `AZURE_WEBAPP_NAME` | nom de l'App Service |
+| Variable | `AZURE_FUNCTIONAPP_NAME` | nom de la Function App |
+| Variable | `VITE_AUTH_PROVIDER` | `msal` (défaut si absent) |
+| Variable | `VITE_MSAL_TENANT_ID` | ID du tenant de l'app registration |
+| Variable | `VITE_MSAL_CLIENT_ID` | ID d'application (client) |
+| Variable (optionnelle) | `VITE_MSAL_API_SCOPE` | défaut `api://<client-id>/access_as_user` |
 
-Le build échoue avec un message explicite si `VITE_MSAL_TENANT_ID` ou
-`VITE_MSAL_CLIENT_ID` manque alors que `VITE_AUTH_PROVIDER=msal`.
+Les variables `VITE_*` ne sont pas des secrets : elles sont injectées dans le
+bundle au moment du build. Le build échoue avec un message explicite si
+`VITE_MSAL_TENANT_ID` ou `VITE_MSAL_CLIENT_ID` manque alors que
+`VITE_AUTH_PROVIDER=msal`.
 
-### Plan B : publish profile
+### Alternative : OIDC (si on avait les droits IAM)
 
-Si l'OIDC n'est pas possible, par exemple faute de droits pour créer
-l'identité :
-
-1. Activez l'authentification basique SCM sur chaque app (*Configuration →
-   Paramètres généraux → SCM Basic Auth Publishing*). Sur l'App Service Linux,
-   ajoutez aussi `WEBSITE_WEBDEPLOY_USE_SCM=true`.
-2. Téléchargez le profil de publication de chaque app et enregistrez-le dans
-   les secrets `AZURE_WEBAPP_PUBLISH_PROFILE` et
-   `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`.
-3. Dans les jobs `deploy` :
-   - supprimez l'étape `azure/login` et la permission `id-token` ;
-   - passez `publish-profile: ${{ secrets.… }}` aux actions de déploiement ;
-   - pour la Function Flex, ajoutez `sku: flexconsumption`.
-
-Microsoft déconseille ce mode sur Flex Consumption.
+Cette méthode, recommandée par Microsoft, évite de stocker des identifiants
+dans GitHub. Il faudrait :
+- créer une identité managée assignée par l'utilisateur, avec le rôle *Website
+  Contributor* sur les deux apps (ou *Contributor* sur le resource group) ;
+- lui ajouter un federated credential GitHub
+  (`repo:346-albole/ONB-Social:environment:production`) ;
+- stocker les secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` et
+  `AZURE_SUBSCRIPTION_ID` ;
+- dans les jobs `deploy`, ajouter `environment: production`,
+  `permissions: id-token: write` et une étape `azure/login@v3`, puis retirer
+  `publish-profile` (et `sku` pour la Function).
 
 ## Créer un compte admin
 

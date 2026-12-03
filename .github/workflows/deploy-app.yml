@@ -1,5 +1,5 @@
 # Build du front + paquet API, puis déploiement sur Azure App Service (Linux, Node 22).
-# Authentification Azure : OIDC (identité managée assignée par l'utilisateur), voir README.
+# Authentification : publish profile de la Web App (secret AZURE_WEBAPP_PUBLISH_PROFILE), voir README.
 name: Deploy app (App Service)
 
 on:
@@ -66,25 +66,14 @@ jobs:
     name: Deploy to App Service
     needs: build
     runs-on: ubuntu-latest
-    environment: production
-    permissions:
-      contents: read
-      id-token: write   # jeton OIDC pour azure/login
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: app-release
 
-      - name: Azure login (OIDC)
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
       - name: Deploy
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ vars.AZURE_WEBAPP_NAME }}
-          resource-group-name: ${{ vars.AZURE_RESOURCE_GROUP }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: release.zip

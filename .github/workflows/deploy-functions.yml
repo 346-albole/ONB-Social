@@ -1,5 +1,6 @@
 # Tests + paquet du projet functions/, puis déploiement sur la Function App
-# (plan Flex Consumption, Linux, Node 22). Authentification Azure : OIDC, voir README.
+# (plan Flex Consumption, Linux, Node 22).
+# Authentification : publish profile de la Function App (secret AZURE_FUNCTIONAPP_PUBLISH_PROFILE), voir README.
 name: Deploy functions (Flex Consumption)
 
 on:
@@ -54,28 +55,16 @@ jobs:
     name: Deploy to Function App
     needs: build
     runs-on: ubuntu-latest
-    environment: production
-    permissions:
-      contents: read
-      id-token: write   # jeton OIDC pour azure/login
-    defaults:
-      run:
-        working-directory: .
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: functions-release
 
-      - name: Azure login (OIDC)
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      # Flex Consumption : déploiement par paquet ; pas de slot, pas de build distant.
+      # Flex Consumption avec publish profile : sku requis ; pas de slot, pas de build distant.
       - name: Deploy
         uses: Azure/functions-action@v1
         with:
           app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          sku: flexconsumption
           package: functions-release.zip
