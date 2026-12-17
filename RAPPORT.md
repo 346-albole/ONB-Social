@@ -86,8 +86,9 @@ En local, nous avons également un mode de connexion avec un simple nom d'utilis
 
 Les liens pour ce projet sont suivants:
 
-Github : https://github.com/346-albole/ONB-Social/edit/master/
-Site : https://onb-social-gpdteegyd9bgbybd.switzerlandnorth-01.azurewebsites.net/
+Github : [https://github.com/346-albole/ONB-Social/edit/master/](https://github.com/346-albole/ONB-Social/tree/master)
+
+Site : [https://onb-social-gpdteegyd9bgbybd.switzerlandnorth-01.azurewebsites.net/](https://onb-social-gpdteegyd9bgbybd.switzerlandnorth-01.azurewebsites.net/)
 
 ## 5. Le fichier .env
 
