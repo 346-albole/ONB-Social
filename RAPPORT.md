@@ -1,4 +1,4 @@
-# Rapport de projet – ONB-Social
+<img width="3960" height="1931" alt="Frame 1(1)" src="https://github.com/user-attachments/assets/4dc0d854-988a-4474-8e24-add468ef6eeb" /># Rapport de projet – ONB-Social
 
 **Projet :** Cloud Webapp
 **Membres du groupe :** Albert Braimi, Oleksandr Borodkin
@@ -13,8 +13,7 @@ Le but de ce projet est de reprendre notre application existante et de l'adapter
 Nous avons remplacé Supabase par une API Fastify avec une base de données PostgreSQL. Nous avons aussi ajouté la connexion avec un compte Microsoft et une Azure Function.
 
 ## 2. Schéma de l'application
-![Uploading Frame 1(1).svg…]()
-<svg width="3960" height="1931" viewBox="0 0 3960 1931" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+!<svg width="3960" height="1931" viewBox="0 0 3960 1931" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <rect width="3960" height="1931" fill="white"/>
 <rect x="1503" y="53" width="2322" height="1826" fill="url(#pattern0_36_3)"/>
 <path d="M760 671V672H1460V671V670H760V671ZM1460.71 671.707C1461.1 671.317 1461.1 670.683 1460.71 670.293L1454.34 663.929C1453.95 663.538 1453.32 663.538 1452.93 663.929C1452.54 664.319 1452.54 664.953 1452.93 665.343L1458.59 671L1452.93 676.657C1452.54 677.047 1452.54 677.681 1452.93 678.071C1453.32 678.462 1453.95 678.462 1454.34 678.071L1460.71 671.707Z" fill="black"/>
