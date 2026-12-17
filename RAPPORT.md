@@ -1,4 +1,4 @@
-# Rapport de projet – ONB-Social
+# Rapport de projet - ONB-Social
 
 **Projet :** Cloud Webapp
 **Membres du groupe :** Albert Braimi, Oleksandr Borodkin
