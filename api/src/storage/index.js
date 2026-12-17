@@ -9,13 +9,15 @@
 // `key` est un chemin relatif sûr (ex. "posts/<user>/<uuid>.jpg"). Les URL
 // renvoyées par getUrl() sont stockées telles quelles en base.
 //
-// Implémentations : 'local' (disque, servi par l'API). Azure Blob Storage
-// viendra plus tard (STORAGE_PROVIDER=azure-blob, voir PORTAGE_AZURE.md).
+// Implémentations : 'local' (disque, servi par l'API) et 'azure-blob'
+// (Azure Blob Storage, servi directement par le stockage).
 import { config } from '../config.js'
 import { createLocalDiskStorage } from './localDisk.js'
+import { createAzureBlobStorage } from './azureBlob.js'
 
 const PROVIDERS = {
   local: createLocalDiskStorage,
+  'azure-blob': createAzureBlobStorage,
 }
 
 export function createStorage() {

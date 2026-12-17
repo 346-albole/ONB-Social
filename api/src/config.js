@@ -39,6 +39,11 @@ if (devAuthEnabled && isProduction) {
   throw new Error('Auth dev refusée en production : DEV_AUTH_ENABLED doit être false (utiliser `npm run dev` en local).')
 }
 
+const storageProvider = env.STORAGE_PROVIDER || 'local'
+if (storageProvider === 'azure-blob' && !env.AZURE_STORAGE_CONNECTION_STRING) {
+  throw new Error("Variable d'environnement manquante : AZURE_STORAGE_CONNECTION_STRING (STORAGE_PROVIDER=azure-blob).")
+}
+
 export const config = {
   repoRoot,
   isProduction,
@@ -75,12 +80,19 @@ export const config = {
 
   // Adaptateur de stockage de fichiers (voir api/src/storage).
   storage: {
-    provider: env.STORAGE_PROVIDER || 'local',
+    provider: storageProvider,
     // Disque local : dossier des médias (prod App Service : /home/data/media)
     mediaDir: resolveDir(env.MEDIA_DIR, 'data/media'),
     // Préfixe d'URL sous lequel l'API sert les médias
     publicPath: env.MEDIA_PUBLIC_PATH || '/media',
     maxUploadBytes: Number(env.MAX_UPLOAD_MB || 50) * 1024 * 1024,
+    // Azure Blob Storage (STORAGE_PROVIDER=azure-blob)
+    azure: {
+      connectionString: env.AZURE_STORAGE_CONNECTION_STRING || '',
+      container: env.AZURE_STORAGE_CONTAINER || 'media',
+      // URL publique de base si CDN/domaine personnalisé (défaut : URL du conteneur)
+      publicUrl: env.AZURE_STORAGE_PUBLIC_URL || '',
+    },
   },
 
   // Adaptateur temps réel (voir api/src/realtime).
