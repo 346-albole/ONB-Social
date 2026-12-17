@@ -14,13 +14,14 @@ Nous avons remplacé Supabase par une API Fastify avec une base de données Post
 
 ## 2. Schéma de l'application
 <img width="3960" height="1931" alt="Frame 1(1)" src="https://github.com/user-attachments/assets/4dc0d854-988a-4474-8e24-add468ef6eeb" />
+
 Le frontend est réalisé avec Vue.js et le backend avec Node.js et Fastify.
 
-L'Azure App Service héberge le frontend et l'API. L'API communique avec la base de données PostgreSQL pour récupérer et enregistrer les données.
-
-Les messages en temps réel fonctionnent avec des WebSockets.
-
-L'Azure Function communique également avec la base de données, mais fonctionne indépendamment de l'application principale.
+- **Azure App Service** : héberge le frontend Vue.js et l'API Fastify. L'API communique avec Azure Database for PostgreSQL pour récupérer et enregistrer les données. Les messages en temps réel fonctionnent avec des WebSockets.
+- **Microsoft Entra ID** : le navigateur se connecte avec MSAL et reçoit un token d'accès. L'API vérifie ce token avec les clés publiques (JWKS) d'Entra ID avant chaque requête.
+- **Azure Database for PostgreSQL** : l'API utilise le rôle `API_DB_USER` (avec RLS). La Function utilise son propre rôle `JOBS_DB_USER`.
+- **Azure Function `expireSubscriptions`** : déclenchée chaque jour à 02:00 UTC par un déclencheur timer (`0 0 2 * * *`), soit 03:00 en hiver et 04:00 en été en Suisse. Elle se connecte à PostgreSQL et exécute `expire_lapsed_subscriptions()` pour désactiver les abonnements premium et officiels arrivés à expiration.
+- **Pipeline GitHub Actions** : à chaque push sur `master` ou tag `v*`, `deploy-app.yml` construit et déploie le front et l'API sur l'App Service, et `deploy-functions.yml` teste et déploie la Function sur la Function App.
 
 ## 3. Fonctionnement de MSAL
 <img width="2631" height="1145" alt="Frame 2" src="https://github.com/user-attachments/assets/80cccdc9-119c-4091-9cd7-92a1021483e7" />
