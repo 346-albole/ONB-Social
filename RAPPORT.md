@@ -142,13 +142,41 @@ Chaque workflow a deux jobs : `build` puis `deploy`. Le paquet est transmis entr
 | `VITE_MSAL_API_SCOPE` | Variable | Portée de l'API pour MSAL |
 ## 9. Problèmes rencontrés
 
-### Migration de Supabase
+### 5 novembre 2026 — Erreur `auth.uid()` après le passage de Supabase à PostgreSQL
 
-L'application utilisait auparavant Supabase. Il a donc fallu modifier les accès à la base de données pour passer par notre propre API.
+- **Erreur :** les requêtes échouaient avec `ERROR: function auth.uid() does not exist` (et le schéma `auth` n'existait pas).
+- **Cause :** les policies RLS existantes appelaient `auth.uid()` et `auth.role()`, fonctions fournies par Supabase mais absentes d'un PostgreSQL standard.
+- **Solution :** création du schéma `auth` et des fonctions `auth.uid()` / `auth.role()` qui lisent `request.jwt.claim.sub`. Chaque requête API s'exécute dans une transaction qui fait `SET LOCAL ROLE authenticated` (ou `anon`) puis `set_config(...)` (`api/src/db.js`). Le rôle `API_DB_USER` n'a aucun droit direct sur les tables.
 
-### Authentification MSAL
+### 19 novembre 2026 — La connexion MSAL ne restituait pas la session
 
-Il a fallu comprendre le fonctionnement des tokens, des redirections Microsoft et de la vérification des tokens côté backend.
+- **Erreur :** au retour de Microsoft sur `/auth`, l'utilisateur restait déconnecté : `handleRedirectPromise()` ne recevait pas la réponse d'Entra ID.
+- **Cause :** avec MSAL v5, la réponse doit arriver sur une page « redirect bridge » dédiée, servie depuis la même origine, sans en-tête COOP et sans cache. L'ancienne route Vue `/auth/callback` ne remplissait pas ces conditions.
+- **Solution :** ajout de `auth/callback.html` et `src/auth-callback.js` (`broadcastResponseToMainFrame()`), deuxième entrée du build Vite, servie par l'API avec `Cache-Control: no-store` et sans COOP. L'URI de redirection de l'app registration pointe sur `/auth/callback`.
+
+### 19 novembre 2026 — WebSocket refusé avec le token MSAL
+
+- **Erreur :** la connexion WebSocket échouait (401 / fermeture avant l'authentification).
+- **Cause :** le navigateur ne permet pas d'envoyer un en-tête `Authorization: Bearer` à l'ouverture d'un WebSocket, alors que le WebSocket de l'API utilisait la même validation du token que les routes HTTP.
+- **Solution :** `GET /api/realtime/negotiate` (authentifié par Bearer) renvoie un ticket à usage unique valable 30 s. Le client envoie ce ticket dans sa première trame `{ type: 'auth', ticket }` (délai max 10 s). Le token n'est jamais envoyé sur la socket.
+
+### 19 novembre 2026 — Médias perdus après un déploiement
+
+- **Erreur :** les fichiers envoyés disparaissaient après un nouveau déploiement de l'App Service.
+- **Cause :** les médias étaient écrits dans le dossier de l'application (`data/media`), qui est remplacé à chaque déploiement.
+- **Solution :** app setting `MEDIA_DIR=/home/data/media` sur l'App Service. Ce dossier persistant est hors de `/home/site/wwwroot`.
+
+### 3 décembre 2026 — Déploiement GitHub Actions impossible avec OIDC
+
+- **Erreur :** l'étape `azure/login@v3` du workflow ne pouvait pas s'authentifier sur Azure.
+- **Cause :** OIDC demande de créer une identité managée et une attribution de rôle (*Website Contributor*) sur les deux apps. Le compte n'a pas les droits IAM sur la souscription de l'école.
+- **Solution :** authentification par publish profile (`AZURE_WEBAPP_PUBLISH_PROFILE` et `AZURE_FUNCTIONAPP_PUBLISH_PROFILE`). Il faut activer « SCM Basic Auth » sur les deux apps et ajouter `WEBSITE_WEBDEPLOY_USE_SCM=true` sur la Web App, sinon le profil Linux ne fonctionne pas avec `azure/webapps-deploy`. La Function est déployée avec `sku: flexconsumption`.
+
+### 3 décembre 2026 — Node 20 indisponible sur Flex Consumption
+
+- **Erreur :** impossible de créer la Function App Flex Consumption en Node 20 ; le portail ne propose que Node 22 et 24.
+- **Cause :** Flex Consumption (Linux) ne prend pas en charge Node 20.
+- **Solution :** passage à Node 22 (`engines.node` = `>=22` dans `package.json` et `functions/package.json`, Node 22 dans les workflows). Les paquets du front (Vue, Vite, MSAL, transformers) passent en `devDependencies` : ils sont compilés dans `dist/` au build, donc le paquet de production ne contient que les dépendances d'exécution de l'API.
 
 ### Configuration locale et Azure
 
