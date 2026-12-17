@@ -132,10 +132,7 @@ décrit dans « Déploiement continu (GitHub Actions) ».
 | `NODE_ENV` | non requis (`npm start` le force) |
 | `DATABASE_URL` / `DATABASE_SSL` | rôle applicatif `API_DB_USER` / `true` |
 | `AUTH_*`, `DEV_AUTH_ENABLED=false` | voir « Authentification Microsoft Entra ID » |
-| `MEDIA_DIR` | `/home/data/media` (stockage persistant, hors du dossier de l'app ; adaptateur local seulement) |
-| `STORAGE_PROVIDER` | `azure-blob` (fichiers dans Azure Blob Storage) |
-| `AZURE_STORAGE_CONNECTION_STRING` | chaîne de connexion du compte de stockage (secret) |
-| `AZURE_STORAGE_CONTAINER` | `media` (conteneur créé à la main, accès public « Blob ») |
+| `MEDIA_DIR` | `/home/data/media` (stockage persistant, hors du dossier de l'app) |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `false` (le paquet contient déjà `node_modules`) |
 
 ### Rôles PostgreSQL
@@ -217,26 +214,10 @@ donc le token n'est jamais envoyé sur la socket.
 **Fichiers.** Le front envoie ses uploads à `POST /api/files` via
 `uploadFile(file, kind)` (`src/lib/storage.js`). L'API contrôle le type (images
 JPEG, PNG, WebP et GIF, vidéos MP4, WebM et MOV ; pas de SVG) et la taille
-(`MAX_UPLOAD_MB`). Deux adaptateurs existent (`STORAGE_PROVIDER`) :
-
-- `local` : écrit dans `MEDIA_DIR` et l'API sert les fichiers sous `/media/…`,
-  avec un cache long. En local : `data/media` ; sur App Service :
-  `/home/data/media`. Ne convient pas au serverless (disque temporaire).
-- `azure-blob` : écrit dans le conteneur `AZURE_STORAGE_CONTAINER` (défaut
-  `media`) du compte de stockage `AZURE_STORAGE_CONNECTION_STRING`. L'URL
-  renvoyée pointe directement sur Blob Storage (ou sur `AZURE_STORAGE_PUBLIC_URL`
-  si CDN/domaine personnalisé). L'API ne sert plus `/media`.
-
-L'URL renvoyée est stockée telle quelle en base. Avec `azure-blob` :
-
-1. Créer un compte de stockage et un conteneur `media` avec le niveau d'accès
-   anonyme « Blob » (lecture publique des fichiers, pas de listage).
-2. Dans le compte de stockage, ajouter une règle CORS pour l'origine du front
-   (méthodes GET, HEAD, OPTIONS ; en-têtes autorisés `*`). Sans elle, les
-   images avec `crossorigin="anonymous"` (freeze des GIF) ne se chargent pas.
-3. Définir `STORAGE_PROVIDER=azure-blob` et
-   `AZURE_STORAGE_CONNECTION_STRING` dans les variables de l'API (App settings,
-   ou `.env` en local pour tester).
+(`MAX_UPLOAD_MB`). L'adaptateur « disque local » écrit dans `MEDIA_DIR` et
+l'API sert les fichiers sous `/media/…`, avec un cache long. L'URL renvoyée est
+stockée telle quelle en base. Sur App Service, `MEDIA_DIR=/home/data/media`
+pointe vers le stockage persistant, hors du dossier de l'app.
 
 **Temps réel.** Le front utilise `realtime.subscribe(canal, handler)`
 (`src/lib/realtime/`). L'API publie après chaque écriture concernée
@@ -425,8 +406,7 @@ La liste complète et commentée est dans `.env.example`. Principales variables 
 | `DEV_AUTH_ENABLED` | Active le fournisseur de tokens local (jamais en production) |
 | `STATIC_DIR` | Dossier du front buildé (`dist` par défaut) |
 | `MEDIA_DIR` | Dossier des fichiers uploadés (`/home/data/media` en production) |
-| `STORAGE_PROVIDER`, `MEDIA_PUBLIC_PATH`, `MAX_UPLOAD_MB` | Adaptateur de stockage (`local` ou `azure-blob`), préfixe d'URL des médias (local), taille maximale |
-| `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_STORAGE_CONTAINER`, `AZURE_STORAGE_PUBLIC_URL` | Compte de stockage, conteneur (défaut `media`), URL publique/CDN optionnelle |
+| `STORAGE_PROVIDER`, `MEDIA_PUBLIC_PATH`, `MAX_UPLOAD_MB` | Adaptateur de stockage, préfixe d'URL des médias, taille maximale |
 | `REALTIME_PROVIDER` | Adaptateur temps réel (`ws`) |
 | `VITE_AUTH_PROVIDER` | `dev` ou `msal` (front, au build) |
 | `AUTH_REQUIRED_SCOPE` | Scope exigé dans les tokens (`access_as_user`) |

@@ -14,7 +14,6 @@
     "db:make-admin": "node api/scripts/make-admin.js"
   },
   "dependencies": {
-    "@azure/storage-blob": "^12.34.0",
     "@fastify/multipart": "^10.1.9",
     "@fastify/static": "^10.1.10",
     "@fastify/websocket": "^11.3.7",
