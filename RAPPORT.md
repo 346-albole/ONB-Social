@@ -23,6 +23,10 @@ Le frontend est réalisé avec Vue.js et le backend avec Node.js et Fastify.
 - **Azure Function `expireSubscriptions`** : déclenchée chaque jour à 02:00 UTC par un déclencheur timer (`0 0 2 * * *`), soit 03:00 en hiver et 04:00 en été en Suisse. Elle se connecte à PostgreSQL et exécute `expire_lapsed_subscriptions()` pour désactiver les abonnements premium et officiels arrivés à expiration.
 - **Pipeline GitHub Actions** : à chaque push sur `master` ou tag `v*`, `deploy-app.yml` construit et déploie le front et l'API sur l'App Service, et `deploy-functions.yml` teste et déploie la Function sur la Function App.
 
+Schéma MCD de l'application
+<img width="4980" height="4230" alt="image" src="https://github.com/user-attachments/assets/1456a974-c294-47ec-b7d4-dee728fe55fe" />
+
+
 ## 3. Fonctionnement de MSAL
 <img width="2631" height="1145" alt="Frame 2" src="https://github.com/user-attachments/assets/80cccdc9-119c-4091-9cd7-92a1021483e7" />
 ![Up<svg width="2631" height="1145" viewBox="0 0 2631 1145" fill="none" xmlns="http://www.w3.org/2000/svg">
