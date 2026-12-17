@@ -1,7 +1,9 @@
 # Rapport de projet - ONB-Social
 
 **Projet :** Cloud Webapp
+
 **Membres du groupe :** Albert Braimi, Oleksandr Borodkin
+
 **Enseignant :** Nicolas Cuendet
 
 ## 1. Présentation du projet
@@ -217,7 +219,11 @@ Nous avons également gardé la possibilité de lancer l'application en local, c
 ## 13. Utilidation d l'IA
 
 ## Création de MCD de la BdD
-# Prompt : make me a mcd of this db like in looping *SQL de la BdD*, *exemple de Looping"
+
+# Prompt :
+
+make me a mcd of this db like in looping *SQL de la BdD*, *exemple de Looping*
+
 # Réponse : 
 
 I made your MCD to match the Looping example, with yellow entities, turquoise associations, underlined identifiers, and Merise cardinalities.
@@ -227,4 +233,5 @@ I made your MCD to match the Looping example, with yellow entities, turquoise as
 PDF with the complete diagram and six detailed views
 
 The .loo file passed structural checks, but its appearance inside Looping remains unverified.
+
 *image de MCD*
