@@ -77,7 +77,14 @@ L'avantage de cette méthode est que nous n'avons pas besoin de gérer les mots 
 
 En local, nous avons également un mode de connexion avec un simple nom d'utilisateur pour faciliter le développement.
 
-## 4. Le fichier .env
+## 4. Liens
+
+Les liens pour ce projet sont suivants:
+
+Github : https://github.com/346-albole/ONB-Social/edit/master/
+Site : https://onb-social-gpdteegyd9bgbybd.switzerlandnorth-01.azurewebsites.net/
+
+## 5. Le fichier .env
 
 Le fichier `.env` contient les variables d'environnement nécessaires au fonctionnement de notre application.
 
@@ -103,7 +110,7 @@ En production, les variables du backend sont directement configurées dans Azure
 
 Le mode de connexion dev est également désactivé en production.
 
-## 5. Azure Function
+## 6. Azure Function
 
 Nous avons créé une Azure Function qui permet de gérer automatiquement l'expiration des abonnements premium et officiels.
 
@@ -115,7 +122,7 @@ Elle utilise son propre compte PostgreSQL qui a uniquement les droits nécessair
 
 Cela permet de gérer les abonnements automatiquement sans intervention manuelle.
 
-## 6. Lancement du projet
+## 7. Lancement du projet
 
 Pour lancer le projet en local, il faut installer Node.js et PostgreSQL, créer la base de données et configurer le fichier `.env`.
 
@@ -134,7 +141,7 @@ npm run build
 npm run start
 ```
 
-## 7. Déploiement sur Azure
+## 8. Déploiement sur Azure
 
 Pour le déploiement de notre application, nous utilisons les services suivants :
 
@@ -145,7 +152,7 @@ Pour le déploiement de notre application, nous utilisons les services suivants 
 
 ### Déploiement automatique
 
-## 8. Problèmes rencontrés
+## 9. Problèmes rencontrés
 
 ### Migration de Supabase
 
@@ -162,7 +169,7 @@ La configuration en local et en production est différente, notamment pour la co
 Nous avons donc utilisé des variables d'environnement pour pouvoir adapter la configuration selon l'environnement.
 
 
-## 9. Connaissances acquises
+## 10. Connaissances acquises
 
 Durant ce projet, nous avons pu améliorer nos connaissances dans plusieurs domaines :
 
@@ -174,7 +181,7 @@ Durant ce projet, nous avons pu améliorer nos connaissances dans plusieurs doma
 - Le fonctionnement des Azure Functions.
 - La sécurisation des accès à la base de données.
 
-## 10. Répartition des tâches
+## 11. Répartition des tâches
 
 Albert Braimi:
 Déploiement sur Azure 
@@ -183,7 +190,7 @@ Oleksandr Borodkin:
 
 Documentation, code de l'app initial, création des schémas
 
-## 11. Conclusion
+## 12. Conclusion
 
 Ce projet nous a permis de découvrir Azure et de mieux comprendre comment fonctionne une application hébergée dans le cloud.
 
